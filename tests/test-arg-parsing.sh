@@ -50,6 +50,12 @@ parse_kbn_start_args() {
   done
 }
 
+eval "$(sed -n '/^local_es_is_reachable()/,/^}/p' "$PROJECT_DIR/kbn-start.sh")"
+
+curl() {
+  echo "${MOCK_CURL_CODE:-000}"
+}
+
 
 describe "kbn-start.sh argument parsing — defaults"
 
@@ -103,6 +109,33 @@ it "accepts data folder with all flags"
 it "rejects unknown flags"
   output=$(parse_kbn_start_args --invalid 2>&1) || true
   assert_contains "$output" "Unknown argument"
+
+
+describe "kbn-start.sh local ES reuse detection"
+
+it "treats HTTP 200 as reachable"
+  ES_PORT=9200
+  MOCK_CURL_CODE=200
+  if local_es_is_reachable; then result="true"; else result="false"; fi
+  assert_eq "true" "$result"
+
+it "treats HTTP 401 as reachable"
+  ES_PORT=9200
+  MOCK_CURL_CODE=401
+  if local_es_is_reachable; then result="true"; else result="false"; fi
+  assert_eq "true" "$result"
+
+it "treats HTTP 503 as reachable"
+  ES_PORT=9200
+  MOCK_CURL_CODE=503
+  if local_es_is_reachable; then result="true"; else result="false"; fi
+  assert_eq "true" "$result"
+
+it "treats no HTTP response as unreachable"
+  ES_PORT=9200
+  MOCK_CURL_CODE=000
+  if local_es_is_reachable; then result="true"; else result="false"; fi
+  assert_eq "false" "$result"
 
 
 # ══════════════════════════════════════════════════════════

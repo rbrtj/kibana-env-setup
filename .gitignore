@@ -1,1 +1,3 @@
 .DS_Store
+kibana-dev.conf.example
+kibana.dev.yml.template

@@ -82,6 +82,19 @@ it "includes Fleet configuration"
   generate_kibana_dev_yml "$worktree" 5601 9200 > /dev/null 2>&1
   assert_file_contains "$worktree/config/kibana.dev.yml" "xpack.fleet.agentPolicies"
 
+it "supports a hotfix Kibana port with the shared feat ES port"
+  worktree="$TEST_DIR/worktree-local-shared-es"
+  mkdir -p "$worktree"
+  generate_kibana_dev_yml "$worktree" 5603 9200 > /dev/null 2>&1
+  port=$(grep -E "^ *port:" "$worktree/config/kibana.dev.yml" | head -1 | awk '{print $2}')
+  assert_eq "5603" "$port"
+
+it "points a hotfix config at ES 9200"
+  worktree="$TEST_DIR/worktree-local-shared-es-host"
+  mkdir -p "$worktree"
+  generate_kibana_dev_yml "$worktree" 5603 9200 > /dev/null 2>&1
+  assert_file_contains "$worktree/config/kibana.dev.yml" "http://localhost:9200"
+
 
 # ══════════════════════════════════════════════════════════
 #  REMOTE CONFIG GENERATION

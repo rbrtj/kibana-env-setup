@@ -70,6 +70,12 @@ LOGFILE="/tmp/es-${ES_DATA_FOLDER}.log"
 ES_TRANSPORT_PORT=$((ES_PORT + 100))
 # ── END ARGUMENT PARSING ──────────────────────────────────
 
+local_es_is_reachable() {
+  local http_code
+  http_code=$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:${ES_PORT}/" --max-time 3 2>/dev/null || true)
+  [[ -n "$http_code" && "$http_code" != "000" ]]
+}
+
 
 # ── TMUX PANE DETECTION ───────────────────────────────────
 # $TMUX_PANE is set by tmux to the pane ID where this script is actually running.
@@ -143,10 +149,22 @@ if [[ "$USE_REMOTE_ES" == true ]]; then
     C-m
   sleep 2
   tmux send-keys -t "$TMUX_TARGET_PANE" \
-    "yarn start --no-base-path --host=${KIBANA_HOST} --port=${KIBANA_PORT} ${KBN_EXTRA_ARGS}" \
+    "KBN_USE_RSPACK=true yarn start --no-base-path --host=${KIBANA_HOST} --port=${KIBANA_PORT} ${KBN_EXTRA_ARGS}" \
     C-m
   echo "✅  Kibana starting on http://${KIBANA_HOST}:${KIBANA_PORT} → ES: ${ES_HOST_LINE}"
   echo "    (ES host is configured in ${KIBANA_DEV_YML})"
+elif local_es_is_reachable; then
+  echo "▶ Existing local ES detected on http://localhost:${ES_PORT}"
+  echo "  Skipping local ES — starting Kibana directly..."
+  echo ""
+  tmux send-keys -t "$TMUX_TARGET_PANE" \
+    "export NVM_DIR=\"\$HOME/.nvm\" && [[ -s \"\$NVM_DIR/nvm.sh\" ]] && source \"\$NVM_DIR/nvm.sh\" && nvm use" \
+    C-m
+  sleep 2
+  tmux send-keys -t "$TMUX_TARGET_PANE" \
+    "KBN_USE_RSPACK=true yarn start --no-base-path --host=${KIBANA_HOST} --port=${KIBANA_PORT} --elasticsearch.hosts=http://localhost:${ES_PORT} ${KBN_EXTRA_ARGS}" \
+    C-m
+  echo "✅  Kibana starting on http://${KIBANA_HOST}:${KIBANA_PORT} → ES: http://localhost:${ES_PORT}"
 else
   echo "▶ Starting local ES... (Kibana will auto-start once ES is ready)"
   (
@@ -157,7 +175,7 @@ else
           C-m
         sleep 2
         tmux send-keys -t "$TMUX_TARGET_PANE" \
-          "yarn start --no-base-path --host=${KIBANA_HOST} --port=${KIBANA_PORT} --elasticsearch.hosts=http://localhost:${ES_PORT} ${KBN_EXTRA_ARGS}" \
+          "KBN_USE_RSPACK=true yarn start --no-base-path --host=${KIBANA_HOST} --port=${KIBANA_PORT} --elasticsearch.hosts=http://localhost:${ES_PORT} ${KBN_EXTRA_ARGS}" \
           C-m
         break
       fi

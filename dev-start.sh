@@ -1160,10 +1160,13 @@ cmd_new() {
   fi
 
   local ports kibana_port es_port
-  echo "${BLUE}→${NC} Finding available ports..."
+  echo "${BLUE}→${NC} Finding available Kibana port..."
   ports=$(find_free_ports)
   kibana_port=$(echo "$ports" | awk '{print $1}')
   es_port=$(echo "$ports" | awk '{print $2}')
+  if [[ "$use_remote" != true ]]; then
+    es_port="$FEAT_ES_PORT"
+  fi
 
   if [[ "$use_remote" == true ]]; then
     generate_remote_kibana_dev_yml "$worktree_dir" "$kibana_port"
@@ -1198,7 +1201,7 @@ cmd_new() {
     echo "   Kibana  → http://localhost:${kibana_port}  (auto-starts — remote ES)"
     echo "   ES      → ${BLUE}${remote_host}${NC}  (from ~/.kibana-remote-es.yml)"
   else
-    echo "   Kibana  → http://localhost:${kibana_port}  (auto-starts after ES is ready)"
+    echo "   Kibana  → http://localhost:${kibana_port}  (auto-starts with local ES)"
     echo "   ES      → http://localhost:${es_port}"
   fi
   echo "   Cursor  → KIBANA_URL set to http://localhost:${kibana_port}"
@@ -1532,10 +1535,11 @@ cmd_restart() {
     return 1
   fi
 
-  local kibana_port es_port host data_folder is_remote
+  local kibana_port es_port host data_folder is_remote uses_shared_local_es
   kibana_port=$(grep -E "^ *port:" "$yml" 2>/dev/null | head -1 | awk '{print $2}')
   es_port=$(grep -E "^ *- \"?http://localhost:" "$yml" 2>/dev/null | head -1 | sed 's|.*http://localhost:||' | tr -d ' "')
   is_remote=false
+  uses_shared_local_es=false
 
   if [[ -z "$es_port" ]]; then
     is_remote=true
@@ -1552,6 +1556,9 @@ cmd_restart() {
     *)
       host="localhost"
       data_folder=$(echo "$target" | sed 's|.*/||')
+      if [[ "$is_remote" != true && "$es_port" == "$FEAT_ES_PORT" ]]; then
+        uses_shared_local_es=true
+      fi
       ;;
   esac
 
@@ -1574,6 +1581,9 @@ cmd_restart() {
     echo "${GREEN}✓${NC} Session ${BOLD}$session${NC} rebuilt from scratch."
     if [[ "$is_remote" == true ]]; then
       echo "   Kibana  → http://localhost:${kibana_port}  (remote ES)"
+    elif [[ "$uses_shared_local_es" == true ]]; then
+      echo "   Kibana  → http://localhost:${kibana_port}"
+      echo "   ES      → http://localhost:${es_port}  (shared)"
     else
       echo "   Kibana  → http://localhost:${kibana_port}"
       echo "   ES      → http://localhost:${es_port}"
@@ -1602,7 +1612,7 @@ cmd_restart() {
   fi
 
   # Kill ES process by port (pane 0) — local only
-  if [[ "$is_remote" != true ]]; then
+  if [[ "$is_remote" != true && "$uses_shared_local_es" != true ]]; then
     echo "${BLUE}→${NC} Stopping ES (port $es_port)..."
     if lsof -ti :${es_port} &>/dev/null; then
       lsof -ti :${es_port} | xargs kill 2>/dev/null || true
@@ -1612,6 +1622,8 @@ cmd_restart() {
         wait_count=$((wait_count + 1))
       done
     fi
+  elif [[ "$uses_shared_local_es" == true ]]; then
+    echo "${BLUE}→${NC} Leaving shared ES running (port $es_port)."
   fi
 
   # Also kill the kbn-start tail/watcher if still running in pane 0
@@ -1636,6 +1648,9 @@ cmd_restart() {
   echo "${GREEN}✓${NC} Restart initiated for ${BOLD}$session${NC}"
   if [[ "$is_remote" == true ]]; then
     echo "   Kibana  → http://localhost:${kibana_port}  (remote ES)"
+  elif [[ "$uses_shared_local_es" == true ]]; then
+    echo "   Kibana  → http://localhost:${kibana_port}"
+    echo "   ES      → http://localhost:${es_port}  (shared)"
   else
     echo "   Kibana  → http://localhost:${kibana_port}"
     echo "   ES      → http://localhost:${es_port}"
